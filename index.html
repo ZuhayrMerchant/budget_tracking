@@ -1,0 +1,1172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
+<title>Ledger</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Ledger">
+<meta name="theme-color" content="#F6F7F4">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.json">
+<style>
+  :root{
+    --bg:#F6F7F4;
+    --surface:#FFFFFF;
+    --ink:#16241F;
+    --ink-soft:#5B6B63;
+    --ink-faint:#9AA69F;
+    --accent:#2F6F5E;
+    --accent-soft:#DCEAE5;
+    --warn:#C98A2C;
+    --warn-soft:#F5E6CC;
+    --danger:#B54B3F;
+    --danger-soft:#F3DCD7;
+    --line:#E4E4DE;
+    --radius:20px;
+    --radius-sm:12px;
+    --font-display: ui-serif, 'New York', Georgia, 'Times New Roman', serif;
+    --font-body: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif;
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color: transparent;}
+  html,body{height:100%;}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font-family:var(--font-body);
+    overscroll-behavior-y: none;
+    -webkit-user-select:none; user-select:none;
+  }
+  input, textarea{-webkit-user-select:text; user-select:text;}
+  h1,h2,h3{font-family:var(--font-display); font-weight:600; margin:0;}
+  p{margin:0;}
+  button{font-family:inherit; border:none; background:none; cursor:pointer; -webkit-appearance:none;}
+  .num{font-family:var(--font-display); font-variant-numeric: tabular-nums;}
+  .screen{
+    position:fixed; inset:0; display:none; flex-direction:column;
+    padding-top:calc(var(--safe-top) + 14px);
+    padding-bottom:calc(var(--safe-bottom) + 14px);
+    opacity:0; transition: opacity .28s ease;
+  }
+  .screen.active{display:flex; opacity:1;}
+  .scroll{flex:1; overflow-y:auto; -webkit-overflow-scrolling:touch; padding: 0 20px;}
+
+  /* ---------- Buttons ---------- */
+  .btn{
+    display:flex; align-items:center; justify-content:center; gap:8px;
+    padding:15px 20px; border-radius:14px; font-size:16px; font-weight:600;
+    transition: transform .15s ease, opacity .15s ease;
+  }
+  .btn:active{transform:scale(0.97); opacity:0.85;}
+  .btn-primary{background:var(--ink); color:var(--bg);}
+  .btn-secondary{background:var(--surface); color:var(--ink); border:1px solid var(--line);}
+  .btn-text{color:var(--accent); font-weight:600; padding:10px;}
+  .btn-block{width:100%;}
+
+  /* ---------- Inputs ---------- */
+  .field{margin-bottom:18px;}
+  .field label{display:block; font-size:13px; color:var(--ink-soft); margin-bottom:6px; font-weight:500;}
+  .field input, .field select{
+    width:100%; padding:14px 16px; border-radius:12px; border:1px solid var(--line);
+    background:var(--surface); font-size:17px; color:var(--ink); font-family:var(--font-body);
+  }
+  .field input:focus, .field select:focus{outline:none; border-color:var(--accent);}
+  .row{display:flex; gap:12px;}
+  .row > *{flex:1;}
+
+  /* ---------- Onboarding ---------- */
+  #screen-onboarding .scroll{padding-top:6px;}
+  .ob-progress{display:flex; gap:6px; padding:0 20px; margin-bottom:22px;}
+  .ob-progress span{height:3px; flex:1; background:var(--line); border-radius:2px; overflow:hidden;}
+  .ob-progress span i{display:block; height:100%; width:0%; background:var(--accent); transition:width .4s ease;}
+  .ob-step{display:none;}
+  .ob-step.active{display:block; animation: fadein .3s ease;}
+  @keyframes fadein{from{opacity:0; transform:translateY(6px);} to{opacity:1; transform:translateY(0);}}
+  .eyebrow{font-size:12px; letter-spacing:.06em; text-transform:uppercase; color:var(--ink-faint); font-weight:600; margin-bottom:6px;}
+  .step-title{font-size:24px; margin-bottom:6px;}
+  .step-sub{color:var(--ink-soft); font-size:14.5px; margin-bottom:26px; line-height:1.45;}
+  .pct-row{display:flex; align-items:center; justify-content:space-between; padding:14px 16px; background:var(--surface); border:1px solid var(--line); border-radius:12px; margin-bottom:10px;}
+  .pct-row .name{font-weight:600; font-size:15px;}
+  .pct-row .amt{font-size:12px; color:var(--ink-soft); margin-top:2px;}
+  .pct-input{width:56px; text-align:right; border:none; background:transparent; font-size:17px; font-weight:700; font-family:var(--font-display); color:var(--accent);}
+  .pct-total{text-align:right; font-size:13px; color:var(--ink-soft); margin-top:4px; margin-bottom:18px;}
+  .pct-total.bad{color:var(--danger); font-weight:600;}
+  .footer-bar{padding:14px 20px calc(var(--safe-bottom) + 14px); background:linear-gradient(180deg, rgba(246,247,244,0) 0%, var(--bg) 40%);}
+
+  /* ---------- PIN ---------- */
+  #screen-pin{align-items:center; justify-content:center; text-align:center;}
+  .pin-dots{display:flex; gap:16px; justify-content:center; margin: 22px 0 30px;}
+  .pin-dot{width:14px; height:14px; border-radius:50%; border:1.5px solid var(--ink-soft); transition: all .15s ease;}
+  .pin-dot.filled{background:var(--ink); border-color:var(--ink); transform:scale(1.1);}
+  .pin-dot.shake{animation: shake .4s ease;}
+  @keyframes shake{ 0%,100%{transform:translateX(0);} 25%{transform:translateX(-8px);} 75%{transform:translateX(8px);} }
+  .keypad{display:grid; grid-template-columns:repeat(3,68px); gap:18px; justify-content:center;}
+  .key{width:68px; height:68px; border-radius:50%; background:var(--surface); border:1px solid var(--line); font-size:24px; font-family:var(--font-display); display:flex; align-items:center; justify-content:center;}
+  .key:active{background:var(--accent-soft);}
+  .key.ghost{background:transparent; border:none;}
+
+  /* ---------- Dashboard header ---------- */
+  .dash-header{padding:4px 20px 18px; display:flex; flex-direction:column; align-items:center;}
+  .ring-wrap{position:relative; width:190px; height:190px; margin-bottom:6px;}
+  .ring-wrap svg{transform:rotate(-90deg);}
+  .ring-center{position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;}
+  .ring-center .eyebrow{margin-bottom:2px;}
+  .salary-figure{font-size:26px; display:flex; align-items:center; gap:8px;}
+  .salary-figure .dots{letter-spacing:2px;}
+  .eye-btn{width:30px; height:30px; border-radius:50%; display:flex; align-items:center; justify-content:center; color:var(--ink-soft); background:var(--accent-soft);}
+  .cycle-label{font-size:12.5px; color:var(--ink-soft); margin-top:6px;}
+
+  /* ---------- Cards ---------- */
+  .section-title{font-size:13px; text-transform:uppercase; letter-spacing:.05em; color:var(--ink-faint); font-weight:700; margin:22px 0 10px;}
+  .bucket-card{background:var(--surface); border-radius:var(--radius); padding:16px 18px; margin-bottom:12px; border:1px solid var(--line);}
+  .bucket-top{display:flex; justify-content:space-between; align-items:baseline; margin-bottom:10px;}
+  .bucket-name{font-weight:700; font-size:15.5px;}
+  .bucket-amt{font-size:13.5px; color:var(--ink-soft);}
+  .bucket-amt b{color:var(--ink); font-weight:700;}
+  .bar-track{height:8px; background:var(--bg); border-radius:5px; overflow:hidden;}
+  .bar-fill{height:100%; width:0%; border-radius:5px; background:var(--accent); transition:width .6s cubic-bezier(.22,1,.36,1);}
+  .bar-fill.warn{background:var(--warn);}
+  .bar-fill.over{background:var(--danger);}
+  .sub-row{display:flex; align-items:center; justify-content:space-between; padding:10px 0; border-bottom:1px solid var(--line);}
+  .sub-row:last-child{border-bottom:none;}
+  .sub-left{flex:1; margin-right:12px;}
+  .sub-name{font-size:14.5px; font-weight:600; margin-bottom:6px;}
+  .sub-amt{font-size:12px; color:var(--ink-soft); white-space:nowrap;}
+
+  .chart-card{background:var(--surface); border-radius:var(--radius); padding:18px; margin-bottom:14px; border:1px solid var(--line);}
+  .chart-title{font-size:14px; font-weight:700; margin-bottom:14px;}
+  .legend{display:flex; flex-wrap:wrap; gap:10px 16px; margin-top:14px;}
+  .legend-item{display:flex; align-items:center; gap:6px; font-size:12px; color:var(--ink-soft);}
+  .legend-dot{width:9px; height:9px; border-radius:50%;}
+
+  /* ---------- Tab bar ---------- */
+  .tabbar{
+    display:flex; border-top:1px solid var(--line); background:var(--surface);
+    padding-bottom:var(--safe-bottom);
+  }
+  .tab{flex:1; display:flex; flex-direction:column; align-items:center; gap:4px; padding:10px 0 8px; color:var(--ink-faint);}
+  .tab.active{color:var(--accent);}
+  .tab svg{width:22px; height:22px;}
+  .tab span{font-size:10.5px; font-weight:600;}
+
+  /* ---------- FAB ---------- */
+  .fab{
+    position:fixed; right:20px; bottom:calc(var(--safe-bottom) + 82px);
+    width:58px; height:58px; border-radius:50%; background:var(--ink); color:var(--bg);
+    display:flex; align-items:center; justify-content:center; box-shadow:0 8px 20px rgba(22,36,31,.25);
+    z-index:20; transition: transform .15s ease;
+  }
+  .fab:active{transform:scale(0.92);}
+
+  /* ---------- Sheet (quick entry) ---------- */
+  .sheet-backdrop{position:fixed; inset:0; background:rgba(22,36,31,.4); opacity:0; pointer-events:none; transition:opacity .25s ease; z-index:30;}
+  .sheet-backdrop.show{opacity:1; pointer-events:auto;}
+  .sheet{
+    position:fixed; left:0; right:0; bottom:0; background:var(--surface);
+    border-radius:24px 24px 0 0; padding:10px 20px calc(var(--safe-bottom) + 20px);
+    transform:translateY(100%); transition:transform .32s cubic-bezier(.22,1,.36,1); z-index:31;
+    max-height:80vh; overflow-y:auto;
+  }
+  .sheet.show{transform:translateY(0);}
+  .sheet-handle{width:36px; height:4px; background:var(--line); border-radius:2px; margin:6px auto 16px;}
+  .entry-input{
+    width:100%; border:none; background:transparent; font-family:var(--font-display);
+    font-size:22px; padding:8px 0; border-bottom:2px solid var(--line);
+  }
+  .entry-input:focus{outline:none; border-color:var(--accent);}
+  .entry-preview{margin-top:16px; padding:14px 16px; background:var(--accent-soft); border-radius:14px; display:none;}
+  .entry-preview.show{display:block; animation:fadein .25s ease;}
+  .entry-preview .amt{font-size:20px; font-family:var(--font-display); font-weight:700;}
+  .cat-picker{display:flex; flex-wrap:wrap; gap:8px; margin-top:12px;}
+  .cat-chip{padding:8px 14px; border-radius:20px; background:var(--surface); border:1px solid var(--line); font-size:13px; font-weight:600; color:var(--ink-soft);}
+  .cat-chip.picked{background:var(--ink); color:var(--bg); border-color:var(--ink);}
+
+  /* ---------- Toast ---------- */
+  .toast{
+    position:fixed; left:20px; right:20px; bottom:calc(var(--safe-bottom) + 16px);
+    background:var(--ink); color:var(--bg); padding:14px 16px; border-radius:14px;
+    font-size:14px; font-weight:600; transform:translateY(120%); transition:transform .3s cubic-bezier(.22,1,.36,1);
+    z-index:50; display:flex; align-items:center; gap:10px;
+  }
+  .toast.show{transform:translateY(0);}
+  .toast.warn{background:var(--warn);}
+  .toast.over{background:var(--danger);}
+
+  /* ---------- History ---------- */
+  .hist-row{display:flex; justify-content:space-between; align-items:center; padding:14px 0; border-bottom:1px solid var(--line);}
+  .hist-left .note{font-weight:600; font-size:15px; margin-bottom:3px;}
+  .hist-left .meta{font-size:12px; color:var(--ink-soft);}
+  .hist-amt{font-family:var(--font-display); font-weight:700; font-size:16px;}
+  .empty-state{text-align:center; padding:60px 20px; color:var(--ink-soft);}
+  .empty-state h3{margin-bottom:6px; color:var(--ink);}
+  .empty-state p{font-size:14px; line-height:1.5;}
+
+  /* ---------- Settings ---------- */
+  .settings-group{background:var(--surface); border-radius:var(--radius); border:1px solid var(--line); margin-bottom:16px; overflow:hidden;}
+  .settings-row{display:flex; justify-content:space-between; align-items:center; padding:15px 18px; border-bottom:1px solid var(--line);}
+  .settings-row:last-child{border-bottom:none;}
+  .settings-row .label{font-size:15px; font-weight:600;}
+  .settings-row .value{font-size:14px; color:var(--ink-soft);}
+  .settings-row.tap:active{background:var(--bg);}
+  .top-bar{display:flex; align-items:center; justify-content:space-between; padding:6px 20px 16px;}
+  .top-bar h2{font-size:22px;}
+  .icon-btn{width:34px; height:34px; display:flex; align-items:center; justify-content:center; color:var(--ink-soft);}
+
+  @media (prefers-reduced-motion: reduce){
+    *{animation-duration:.001s !important; transition-duration:.001s !important;}
+  }
+</style>
+</head>
+<body>
+
+<!-- ============ PIN SCREEN ============ -->
+<div class="screen" id="screen-pin">
+  <div>
+    <div class="eyebrow" id="pin-eyebrow" style="text-align:center;">ENTER PIN</div>
+    <h2 style="font-size:20px; margin-bottom:4px;" id="pin-title">Welcome back</h2>
+  </div>
+  <div class="pin-dots" id="pin-dots"></div>
+  <div class="keypad" id="pin-keypad"></div>
+  <button class="btn-text" id="pin-cancel" style="display:none; margin-top:18px;">Cancel</button>
+</div>
+
+<!-- ============ ONBOARDING ============ -->
+<div class="screen" id="screen-onboarding">
+  <div class="ob-progress" id="ob-progress"></div>
+  <div class="scroll">
+
+    <div class="ob-step active" data-step="0">
+      <div class="eyebrow">Welcome</div>
+      <h2 class="step-title">Let's set up Ledger</h2>
+      <p class="step-sub">A private budget that runs entirely on your phone. Nothing you enter here is ever sent anywhere.</p>
+      <div class="field"><label>Set a 4-digit PIN</label></div>
+      <div class="pin-dots" id="setup-pin-dots" style="justify-content:flex-start; margin:0 0 16px;"></div>
+      <div class="keypad" id="setup-pin-keypad" style="grid-template-columns:repeat(3,60px); gap:14px;"></div>
+    </div>
+
+    <div class="ob-step" data-step="1">
+      <div class="eyebrow">Income</div>
+      <h2 class="step-title">Your monthly salary</h2>
+      <p class="step-sub">Everything else is calculated from this number.</p>
+      <div class="field"><label>Salary (PKR)</label><input type="number" inputmode="decimal" id="in-salary" placeholder="0"></div>
+      <div class="field"><label>Cycle reset day</label>
+        <select id="in-cycleday"></select>
+      </div>
+    </div>
+
+    <div class="ob-step" data-step="2">
+      <div class="eyebrow">Fixed commitments</div>
+      <h2 class="step-title">Off the top, before anything else</h2>
+      <p class="step-sub">These come out first — they don't scale with your salary %.</p>
+      <div class="field"><label>Loan / debt payment (PKR)</label><input type="number" inputmode="decimal" id="in-loan" placeholder="0"></div>
+      <div class="field"><label>Family support (PKR)</label><input type="number" inputmode="decimal" id="in-family" placeholder="0"></div>
+    </div>
+
+    <div class="ob-step" data-step="3">
+      <div class="eyebrow">Allocation</div>
+      <h2 class="step-title">Split what's left</h2>
+      <p class="step-sub">As a % of your remainder after fixed commitments.</p>
+      <div id="alloc-rows"></div>
+      <div class="pct-total" id="alloc-total">Total: 100%</div>
+    </div>
+
+    <div class="ob-step" data-step="4">
+      <div class="eyebrow">Expenses breakdown</div>
+      <h2 class="step-title">Split your expenses bucket</h2>
+      <p class="step-sub">As a % of your Expenses amount. Edit anytime later.</p>
+      <div id="sub-rows"></div>
+      <div class="pct-total" id="sub-total">Total: 100%</div>
+    </div>
+
+  </div>
+  <div class="footer-bar">
+    <div class="row">
+      <button class="btn btn-secondary" id="ob-back" style="display:none;">Back</button>
+      <button class="btn btn-primary btn-block" id="ob-next">Continue</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ DASHBOARD ============ -->
+<div class="screen" id="screen-dashboard">
+  <div class="scroll" id="dash-scroll">
+    <div class="dash-header">
+      <div class="ring-wrap">
+        <svg width="190" height="190" viewBox="0 0 190 190">
+          <circle cx="95" cy="95" r="84" fill="none" stroke="#E4E4DE" stroke-width="10"/>
+          <circle id="cycle-ring" cx="95" cy="95" r="84" fill="none" stroke="#2F6F5E" stroke-width="10" stroke-linecap="round" stroke-dasharray="527.8" stroke-dashoffset="527.8"/>
+        </svg>
+        <div class="ring-center">
+          <div class="eyebrow">Salary</div>
+          <div class="salary-figure">
+            <span class="num" id="salary-value">Rs •••••</span>
+            <button class="eye-btn" id="salary-toggle" aria-label="Show salary">
+              <svg id="eye-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg>
+            </button>
+          </div>
+          <div class="cycle-label" id="cycle-label">Day 1 of 30</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="section-title">Your buckets</div>
+    <div id="bucket-cards"></div>
+
+    <div class="section-title">Expenses breakdown</div>
+    <div class="bucket-card" id="sub-card"></div>
+
+    <div class="section-title">Allocation</div>
+    <div class="chart-card">
+      <div class="chart-title">Where your salary goes</div>
+      <div style="display:flex; align-items:center; gap:20px;">
+        <canvas id="donut-canvas" width="140" height="140" style="width:140px;height:140px;"></canvas>
+        <div class="legend" id="donut-legend" style="flex:1; margin-top:0;"></div>
+      </div>
+    </div>
+
+    <div class="section-title">Cycle trend</div>
+    <div class="chart-card">
+      <div class="chart-title">Spent vs. budgeted, last cycles</div>
+      <canvas id="trend-canvas" width="300" height="140" style="width:100%; height:140px;"></canvas>
+    </div>
+    <div style="height:90px;"></div>
+  </div>
+</div>
+
+<!-- ============ HISTORY ============ -->
+<div class="screen" id="screen-history">
+  <div class="top-bar"><h2>History</h2></div>
+  <div class="scroll" id="history-list"></div>
+</div>
+
+<!-- ============ SETTINGS ============ -->
+<div class="screen" id="screen-settings">
+  <div class="top-bar"><h2>Settings</h2></div>
+  <div class="scroll">
+    <div class="settings-group">
+      <div class="settings-row tap" id="set-salary"><span class="label">Salary</span><span class="value" id="set-salary-val"></span></div>
+      <div class="settings-row tap" id="set-loan"><span class="label">Loan payment</span><span class="value" id="set-loan-val"></span></div>
+      <div class="settings-row tap" id="set-family"><span class="label">Family support</span><span class="value" id="set-family-val"></span></div>
+      <div class="settings-row tap" id="set-cycleday"><span class="label">Cycle reset day</span><span class="value" id="set-cycleday-val"></span></div>
+    </div>
+    <div class="settings-group" id="set-alloc-group"></div>
+    <div class="settings-group" id="set-sub-group"></div>
+    <div class="settings-group">
+      <div class="settings-row tap" id="set-pin"><span class="label">Change PIN</span><span class="value">•••• </span></div>
+      <div class="settings-row tap" id="set-shortcut"><span class="label">iOS Shortcut setup</span><span class="value">Guide</span></div>
+      <div class="settings-row tap" id="set-reset"><span class="label" style="color:var(--danger);">Reset all data</span><span class="value"></span></div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ TAB BAR (persistent) ============ -->
+<div class="tabbar" id="tabbar" style="display:none; position:fixed; left:0; right:0; bottom:0; z-index:15;">
+  <button class="tab active" data-tab="dashboard">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>
+    <span>Today</span>
+  </button>
+  <button class="tab" data-tab="history">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M3 12h18M3 18h12"/></svg>
+    <span>History</span>
+  </button>
+  <button class="tab" data-tab="settings">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06A1.65 1.65 0 004.6 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06A1.65 1.65 0 009 4.6a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09A1.65 1.65 0 0015 4.6a1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
+    <span>Settings</span>
+  </button>
+</div>
+
+<button class="fab" id="fab-add" style="display:none;">
+  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg>
+</button>
+
+<!-- ============ QUICK ENTRY SHEET ============ -->
+<div class="sheet-backdrop" id="sheet-backdrop"></div>
+<div class="sheet" id="entry-sheet">
+  <div class="sheet-handle"></div>
+  <div class="eyebrow">Add transaction</div>
+  <input class="entry-input" id="entry-input" placeholder="e.g. 500 lunch with friends" autocomplete="off">
+  <div class="entry-preview" id="entry-preview">
+    <div class="amt num" id="preview-amt">Rs 0</div>
+    <div class="cat-picker" id="cat-picker"></div>
+  </div>
+  <div class="row" style="margin-top:20px;">
+    <button class="btn btn-secondary" id="entry-cancel">Cancel</button>
+    <button class="btn btn-primary" id="entry-save">Save</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+"use strict";
+
+/* ================= CONSTANTS ================= */
+const SUB_CATS = [
+  {key:'rent', name:'Rent / Housing', kw:['rent','house','housing','flat','apartment']},
+  {key:'groceries', name:'Groceries', kw:['grocery','groceries','vegetable','vegetables','mart','store']},
+  {key:'dining', name:'Dining Out', kw:['lunch','dinner','breakfast','restaurant','food','eat','cafe','coffee','tea','burger','pizza','kfc','mcdonald']},
+  {key:'utilities', name:'Utilities', kw:['electricity','bill','gas','water','wifi','internet','utility','utilities']},
+  {key:'transport', name:'Transport', kw:['uber','careem','taxi','fuel','petrol','bus','fare','ride','transport']},
+  {key:'subscriptions', name:'Subscriptions', kw:['netflix','spotify','subscription','prime','youtube']},
+  {key:'healthcare', name:'Healthcare', kw:['doctor','medicine','pharmacy','hospital','clinic','health']},
+  {key:'misc', name:'Misc', kw:[]},
+];
+const BUCKET_COLORS = {savings:'#2F6F5E', investments:'#6B8F7F', expenses:'#C98A2C'};
+const DONUT_COLORS = ['#2F6F5E','#6B8F7F','#C98A2C','#B54B3F','#9AA69F'];
+
+/* ================= STATE / STORAGE ================= */
+const LS = {
+  config: 'ledger.config',
+  pin: 'ledger.pin',
+  tx: 'ledger.transactions',
+  salaryVisible: 'ledger.salaryVisible',
+};
+
+function loadConfig(){ try{ return JSON.parse(localStorage.getItem(LS.config)); }catch(e){ return null; } }
+function saveConfig(c){ localStorage.setItem(LS.config, JSON.stringify(c)); }
+function loadTx(){ try{ return JSON.parse(localStorage.getItem(LS.tx)) || []; }catch(e){ return []; } }
+function saveTx(t){ localStorage.setItem(LS.tx, JSON.stringify(t)); }
+
+let config = loadConfig();
+let transactions = loadTx();
+
+/* ================= UTIL ================= */
+function fmt(n){
+  n = Math.round(n||0);
+  return 'Rs ' + n.toLocaleString('en-US');
+}
+function uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2,7); }
+async function sha256(str){
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+  return Array.from(new Uint8Array(buf)).map(b=>b.toString(16).padStart(2,'0')).join('');
+}
+function show(id){
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
+function toast(msg, kind){
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'toast show' + (kind ? ' '+kind : '');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(()=>{ t.classList.remove('show'); }, 3200);
+}
+
+/* ================= CYCLE MATH ================= */
+function cycleBounds(refDate){
+  refDate = refDate || new Date();
+  const day = config.cycleStartDay || 28;
+  let start;
+  if (refDate.getDate() >= day){
+    start = new Date(refDate.getFullYear(), refDate.getMonth(), day);
+  } else {
+    start = new Date(refDate.getFullYear(), refDate.getMonth()-1, day);
+  }
+  const end = new Date(start.getFullYear(), start.getMonth()+1, day);
+  return {start, end};
+}
+function cycleKey(d){ const {start} = cycleBounds(d); return start.toISOString().slice(0,10); }
+
+/* ================= BUDGET MATH ================= */
+function computeBudget(){
+  const remainder = Math.max(0, (config.salary||0) - (config.loan||0) - (config.family||0));
+  const savingsAmt = remainder * (config.alloc.savings/100);
+  const investAmt = remainder * (config.alloc.investments/100);
+  const expensesAmt = remainder * (config.alloc.expenses/100);
+  const subAmts = {};
+  SUB_CATS.forEach(s=>{ subAmts[s.key] = expensesAmt * ((config.sub[s.key]||0)/100); });
+  return {remainder, savingsAmt, investAmt, expensesAmt, subAmts};
+}
+function spentInCurrentCycle(){
+  const {start, end} = cycleBounds();
+  const out = {savings:0, investments:0, expenses:0, sub:{}};
+  SUB_CATS.forEach(s=> out.sub[s.key]=0);
+  transactions.forEach(t=>{
+    const d = new Date(t.ts);
+    if (d>=start && d<end){
+      if (t.bucket==='expenses'){
+        out.expenses += t.amount;
+        out.sub[t.sub] = (out.sub[t.sub]||0) + t.amount;
+      } else if (out[t.bucket] !== undefined){
+        out[t.bucket] += t.amount;
+      }
+    }
+  });
+  return out;
+}
+
+/* ================= PIN SCREEN ================= */
+let pinBuffer = '';
+let pinMode = 'unlock'; // 'unlock' | 'setup' | 'confirm' | 'change-old' | 'change-new' | 'change-confirm'
+let pinFirstEntry = '';
+function buildKeypad(container, onKey){
+  container.innerHTML = '';
+  const keys = ['1','2','3','4','5','6','7','8','9','','0','del'];
+  keys.forEach(k=>{
+    const b = document.createElement('button');
+    if (k==='') { b.className='key ghost'; }
+    else if (k==='del'){
+      b.className='key';
+      b.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 4H8l-7 8 7 8h13a2 2 0 002-2V6a2 2 0 00-2-2z"/><path d="M18 9l-6 6M12 9l6 6"/></svg>';
+    } else { b.className='key'; b.textContent = k; }
+    b.addEventListener('click', ()=> onKey(k));
+    container.appendChild(b);
+  });
+}
+function renderDots(container, len, max){
+  container.innerHTML='';
+  for(let i=0;i<max;i++){
+    const d = document.createElement('div');
+    d.className = 'pin-dot' + (i<len ? ' filled':'');
+    container.appendChild(d);
+  }
+}
+function shakeDots(container){
+  container.classList.add('shake');
+  setTimeout(()=>container.classList.remove('shake'), 400);
+}
+buildKeypad(document.getElementById('pin-keypad'), handleUnlockKey);
+let pinChangeFirst = '';
+async function handleUnlockKey(k){
+  const dotsEl = document.getElementById('pin-dots');
+  if (k==='del'){ pinBuffer = pinBuffer.slice(0,-1); renderDots(dotsEl, pinBuffer.length, 4); return; }
+  if (k==='' ) return;
+  if (pinBuffer.length>=4) return;
+  pinBuffer += k;
+  renderDots(dotsEl, pinBuffer.length, 4);
+  if (pinBuffer.length !== 4) return;
+
+  if (pinMode==='unlock'){
+    const hash = await sha256(pinBuffer);
+    const stored = localStorage.getItem(LS.pin);
+    if (hash === stored){
+      pinBuffer='';
+      enterApp();
+    } else {
+      shakeDots(dotsEl);
+      setTimeout(()=>{ pinBuffer=''; renderDots(dotsEl,0,4); }, 350);
+    }
+  } else if (pinMode==='change-new'){
+    pinChangeFirst = pinBuffer;
+    pinBuffer='';
+    pinMode = 'change-confirm';
+    setTimeout(()=>{
+      renderDots(dotsEl,0,4);
+      document.getElementById('pin-title').textContent = 'Confirm new PIN';
+    }, 250);
+  } else if (pinMode==='change-confirm'){
+    if (pinBuffer === pinChangeFirst){
+      const h = await sha256(pinBuffer);
+      localStorage.setItem(LS.pin, h);
+      pinBuffer=''; pinChangeFirst=''; pinMode='unlock';
+      document.getElementById('pin-cancel').style.display='none';
+      toast('PIN updated');
+      show('screen-settings');
+    } else {
+      shakeDots(dotsEl);
+      toast("PINs didn't match — try again");
+      pinMode='change-new'; pinChangeFirst=''; pinBuffer='';
+      setTimeout(()=>{
+        renderDots(dotsEl,0,4);
+        document.getElementById('pin-title').textContent = 'Enter new PIN';
+      }, 450);
+    }
+  }
+}
+
+/* Setup PIN (onboarding step 0) */
+let setupPinBuffer = '';
+let setupPinFirst = '';
+buildKeypad(document.getElementById('setup-pin-keypad'), handleSetupPinKey);
+function handleSetupPinKey(k){
+  const dotsEl = document.getElementById('setup-pin-dots');
+  if (k==='del'){ setupPinBuffer = setupPinBuffer.slice(0,-1); renderDots(dotsEl, setupPinBuffer.length, 4); return; }
+  if (k==='') return;
+  if (setupPinBuffer.length>=4) return;
+  setupPinBuffer += k;
+  renderDots(dotsEl, setupPinBuffer.length, 4);
+  if (setupPinBuffer.length===4){
+    if (!setupPinFirst){
+      setupPinFirst = setupPinBuffer;
+      setupPinBuffer='';
+      setTimeout(()=>{
+        renderDots(dotsEl,0,4);
+        document.querySelector('#screen-onboarding .step-title').textContent = 'Confirm your PIN';
+      }, 250);
+    } else {
+      if (setupPinBuffer === setupPinFirst){
+        sha256(setupPinFirst).then(h=>{ localStorage.setItem(LS.pin, h); });
+        obGoStep(1);
+      } else {
+        shakeDots(dotsEl);
+        toast("PINs didn't match — try again");
+        setTimeout(()=>{
+          setupPinFirst=''; setupPinBuffer='';
+          renderDots(dotsEl,0,4);
+          document.querySelector('#screen-onboarding .step-title').textContent = "Set a 4-digit PIN";
+        }, 450);
+      }
+    }
+  }
+}
+
+/* ================= ONBOARDING ================= */
+const OB_STEPS = 5;
+let obStep = 0;
+function renderCycleDayOptions(){
+  const sel = document.getElementById('in-cycleday');
+  sel.innerHTML='';
+  for(let d=1; d<=28; d++){
+    const o = document.createElement('option'); o.value=d; o.textContent = 'Resets on the ' + d + (d===28?' (default)':'');
+    if(d===28) o.selected = true;
+    sel.appendChild(o);
+  }
+}
+renderCycleDayOptions();
+
+function buildProgress(){
+  const wrap = document.getElementById('ob-progress');
+  wrap.innerHTML='';
+  for(let i=0;i<OB_STEPS;i++){
+    const s = document.createElement('span');
+    s.innerHTML = '<i></i>';
+    wrap.appendChild(s);
+  }
+}
+buildProgress();
+
+function updateProgressBar(){
+  const bars = document.querySelectorAll('#ob-progress i');
+  bars.forEach((b,i)=>{ b.style.width = i<=obStep ? '100%' : '0%'; });
+}
+
+const draftAlloc = {savings:20, investments:15, expenses:65};
+const draftSub = {rent:30, groceries:15, dining:10, utilities:10, transport:10, subscriptions:5, healthcare:10, misc:10};
+
+function renderAllocRows(){
+  const wrap = document.getElementById('alloc-rows');
+  wrap.innerHTML='';
+  const remainder = Math.max(0,(parseFloat(document.getElementById('in-salary').value)||0) - (parseFloat(document.getElementById('in-loan').value)||0) - (parseFloat(document.getElementById('in-family').value)||0));
+  [['savings','Savings'],['investments','Investments'],['expenses','Expenses']].forEach(([key,name])=>{
+    const row = document.createElement('div'); row.className='pct-row';
+    row.innerHTML = `<div><div class="name">${name}</div><div class="amt">${fmt(remainder*draftAlloc[key]/100)}</div></div>
+      <div style="display:flex;align-items:center;"><input class="pct-input" data-key="${key}" type="number" value="${draftAlloc[key]}">%</div>`;
+    wrap.appendChild(row);
+  });
+  wrap.querySelectorAll('.pct-input').forEach(inp=>{
+    inp.addEventListener('input', ()=>{
+      draftAlloc[inp.dataset.key] = parseFloat(inp.value)||0;
+      renderAllocRows();
+    });
+  });
+  const total = draftAlloc.savings+draftAlloc.investments+draftAlloc.expenses;
+  const totalEl = document.getElementById('alloc-total');
+  totalEl.textContent = 'Total: ' + total + '%' + (total!==100 ? '  (should be 100%)' : '');
+  totalEl.className = 'pct-total' + (total!==100 ? ' bad' : '');
+}
+
+function renderSubRows(){
+  const wrap = document.getElementById('sub-rows');
+  wrap.innerHTML='';
+  const remainder = Math.max(0,(parseFloat(document.getElementById('in-salary').value)||0) - (parseFloat(document.getElementById('in-loan').value)||0) - (parseFloat(document.getElementById('in-family').value)||0));
+  const expensesAmt = remainder * draftAlloc.expenses/100;
+  SUB_CATS.forEach(s=>{
+    const row = document.createElement('div'); row.className='pct-row';
+    row.innerHTML = `<div><div class="name">${s.name}</div><div class="amt">${fmt(expensesAmt*draftSub[s.key]/100)}</div></div>
+      <div style="display:flex;align-items:center;"><input class="pct-input" data-key="${s.key}" type="number" value="${draftSub[s.key]}">%</div>`;
+    wrap.appendChild(row);
+  });
+  wrap.querySelectorAll('.pct-input').forEach(inp=>{
+    inp.addEventListener('input', ()=>{
+      draftSub[inp.dataset.key] = parseFloat(inp.value)||0;
+      renderSubRows();
+    });
+  });
+  const total = SUB_CATS.reduce((a,s)=>a+draftSub[s.key],0);
+  const totalEl = document.getElementById('sub-total');
+  totalEl.textContent = 'Total: ' + total + '%' + (total!==100 ? '  (should be 100%)' : '');
+  totalEl.className = 'pct-total' + (total!==100 ? ' bad' : '');
+}
+
+function obGoStep(n){
+  obStep = n;
+  document.querySelectorAll('.ob-step').forEach(s=>s.classList.remove('active'));
+  document.querySelector(`.ob-step[data-step="${n}"]`).classList.add('active');
+  updateProgressBar();
+  document.getElementById('ob-back').style.display = n===0 ? 'none':'flex';
+  document.getElementById('ob-next').textContent = n===OB_STEPS-1 ? 'Finish setup' : 'Continue';
+  if (n===3) renderAllocRows();
+  if (n===4) renderSubRows();
+}
+document.getElementById('ob-back').addEventListener('click', ()=>{ if(obStep>0) obGoStep(obStep-1); });
+document.getElementById('ob-next').addEventListener('click', ()=>{
+  if (obStep===0){
+    if (!localStorage.getItem(LS.pin)){ toast('Please set a PIN to continue'); return; }
+  }
+  if (obStep===1){
+    const sal = parseFloat(document.getElementById('in-salary').value);
+    if (!sal || sal<=0){ toast('Enter your salary to continue'); return; }
+  }
+  if (obStep===3){
+    const total = draftAlloc.savings+draftAlloc.investments+draftAlloc.expenses;
+    if (total!==100){ toast('Allocation must total 100%'); return; }
+  }
+  if (obStep===4){
+    const total = SUB_CATS.reduce((a,s)=>a+draftSub[s.key],0);
+    if (total!==100){ toast('Expenses split must total 100%'); return; }
+    finishOnboarding();
+    return;
+  }
+  obGoStep(obStep+1);
+});
+function finishOnboarding(){
+  config = {
+    salary: parseFloat(document.getElementById('in-salary').value)||0,
+    loan: parseFloat(document.getElementById('in-loan').value)||0,
+    family: parseFloat(document.getElementById('in-family').value)||0,
+    cycleStartDay: parseInt(document.getElementById('in-cycleday').value)||28,
+    alloc: {...draftAlloc},
+    sub: {...draftSub},
+  };
+  saveConfig(config);
+  enterApp();
+}
+
+/* ================= DASHBOARD RENDER ================= */
+let salaryVisible = localStorage.getItem(LS.salaryVisible)==='1';
+function renderSalary(){
+  const el = document.getElementById('salary-value');
+  const eye = document.getElementById('eye-icon');
+  if (salaryVisible){
+    el.textContent = fmt(config.salary);
+    eye.innerHTML = '<path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/>';
+  } else {
+    el.innerHTML = 'Rs <span class="dots">•••••</span>';
+    eye.innerHTML = '<path d="M17.94 17.94A10.94 10.94 0 0112 19c-7 0-11-7-11-7a20.6 20.6 0 015.06-5.94M9.9 4.24A10.6 10.6 0 0112 4c7 0 11 7 11 7a20.7 20.7 0 01-2.16 3.19M14.12 14.12a3 3 0 11-4.24-4.24"/><path d="M1 1l22 22"/>';
+  }
+}
+document.getElementById('salary-toggle').addEventListener('click', ()=>{
+  salaryVisible = !salaryVisible;
+  localStorage.setItem(LS.salaryVisible, salaryVisible?'1':'0');
+  renderSalary();
+});
+
+function animateBar(el, pct){
+  requestAnimationFrame(()=>{ el.style.width = Math.min(100,pct) + '%'; });
+}
+function statusClass(pct){ return pct>=100 ? 'over' : (pct>=80 ? 'warn' : ''); }
+
+function renderDashboard(){
+  const budget = computeBudget();
+  const spent = spentInCurrentCycle();
+
+  // cycle ring + label
+  const {start, end} = cycleBounds();
+  const now = new Date();
+  const totalDays = (end-start)/86400000;
+  const elapsed = Math.min(totalDays, (now-start)/86400000);
+  const dayNum = Math.floor(elapsed)+1;
+  const circumference = 2*Math.PI*84;
+  const ring = document.getElementById('cycle-ring');
+  ring.setAttribute('stroke-dasharray', circumference.toFixed(1));
+  requestAnimationFrame(()=>{
+    ring.style.transition = 'stroke-dashoffset .8s cubic-bezier(.22,1,.36,1)';
+    ring.setAttribute('stroke-dashoffset', (circumference*(1-elapsed/totalDays)).toFixed(1));
+  });
+  document.getElementById('cycle-label').textContent = `Day ${dayNum} of ${Math.round(totalDays)} · resets ${end.toLocaleDateString('en-GB',{day:'numeric',month:'short'})}`;
+  renderSalary();
+
+  // bucket cards
+  const bucketWrap = document.getElementById('bucket-cards');
+  bucketWrap.innerHTML='';
+  [['savings','Savings',budget.savingsAmt,spent.savings],
+   ['investments','Investments',budget.investAmt,spent.investments],
+   ['expenses','Expenses',budget.expensesAmt,spent.expenses]].forEach(([key,name,alloc,used])=>{
+    const pct = alloc>0 ? (used/alloc*100) : 0;
+    const card = document.createElement('div'); card.className='bucket-card';
+    card.innerHTML = `
+      <div class="bucket-top">
+        <div class="bucket-name">${name}</div>
+        <div class="bucket-amt"><b>${fmt(used)}</b> / ${fmt(alloc)}</div>
+      </div>
+      <div class="bar-track"><div class="bar-fill ${statusClass(pct)}" style="width:0%"></div></div>`;
+    bucketWrap.appendChild(card);
+    animateBar(card.querySelector('.bar-fill'), pct);
+  });
+
+  // sub rows
+  const subCard = document.getElementById('sub-card');
+  subCard.innerHTML='';
+  SUB_CATS.forEach(s=>{
+    const alloc = budget.subAmts[s.key];
+    const used = spent.sub[s.key]||0;
+    const pct = alloc>0 ? (used/alloc*100) : 0;
+    const row = document.createElement('div'); row.className='sub-row';
+    row.innerHTML = `
+      <div class="sub-left">
+        <div class="sub-name">${s.name}</div>
+        <div class="bar-track"><div class="bar-fill ${statusClass(pct)}" style="width:0%"></div></div>
+      </div>
+      <div class="sub-amt">${fmt(used)} / ${fmt(alloc)}</div>`;
+    subCard.appendChild(row);
+    animateBar(row.querySelector('.bar-fill'), pct);
+  });
+
+  renderDonut(budget);
+  renderTrend();
+}
+
+function renderDonut(budget){
+  const canvas = document.getElementById('donut-canvas');
+  const ctx = canvas.getContext('2d');
+  const dpr = window.devicePixelRatio||1;
+  canvas.width = 140*dpr; canvas.height = 140*dpr;
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,140,140);
+  const segs = [
+    {label:'Savings', val: budget.savingsAmt, color: DONUT_COLORS[0]},
+    {label:'Investments', val: budget.investAmt, color: DONUT_COLORS[1]},
+    {label:'Expenses', val: budget.expensesAmt, color: DONUT_COLORS[2]},
+    {label:'Loan', val: config.loan, color: DONUT_COLORS[3]},
+    {label:'Family support', val: config.family, color: DONUT_COLORS[4]},
+  ];
+  const total = segs.reduce((a,s)=>a+s.val,0) || 1;
+  let ang = -Math.PI/2;
+  const cx=70, cy=70, rOuter=64, rInner=42;
+  segs.forEach(s=>{
+    const sweep = (s.val/total)*Math.PI*2;
+    if (sweep<=0) return;
+    ctx.beginPath();
+    ctx.arc(cx,cy,rOuter, ang, ang+sweep);
+    ctx.arc(cx,cy,rInner, ang+sweep, ang, true);
+    ctx.closePath();
+    ctx.fillStyle = s.color;
+    ctx.fill();
+    ang += sweep;
+  });
+  const legend = document.getElementById('donut-legend');
+  legend.innerHTML='';
+  segs.filter(s=>s.val>0).forEach(s=>{
+    const item = document.createElement('div'); item.className='legend-item';
+    item.innerHTML = `<span class="legend-dot" style="background:${s.color}"></span>${s.label}`;
+    legend.appendChild(item);
+  });
+}
+
+function renderTrend(){
+  const canvas = document.getElementById('trend-canvas');
+  const dpr = window.devicePixelRatio||1;
+  const wCss = canvas.clientWidth || 300, hCss=140;
+  canvas.width = wCss*dpr; canvas.height = hCss*dpr;
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,wCss,hCss);
+
+  // group past 6 cycles
+  const budget = computeBudget();
+  const budgetTotal = budget.savingsAmt+budget.investAmt+budget.expensesAmt;
+  const cycles = [];
+  for(let i=5;i>=0;i--){
+    const ref = new Date();
+    ref.setMonth(ref.getMonth()-i);
+    const {start,end} = cycleBounds(ref);
+    let sum=0;
+    transactions.forEach(t=>{ const d=new Date(t.ts); if(d>=start&&d<end) sum+=t.amount; });
+    cycles.push({label: start.toLocaleDateString('en-GB',{month:'short'}), sum});
+  }
+  const maxVal = Math.max(budgetTotal, ...cycles.map(c=>c.sum), 1);
+  const barW = wCss/cycles.length;
+  cycles.forEach((c,i)=>{
+    const h = (c.sum/maxVal) * (hCss-24);
+    const x = i*barW + barW*0.28;
+    const w = barW*0.44;
+    ctx.fillStyle = c.sum > budgetTotal ? '#B54B3F' : '#2F6F5E';
+    ctx.beginPath();
+    const y = hCss-20-h;
+    const r = 4;
+    ctx.moveTo(x, hCss-20);
+    ctx.lineTo(x, y+r);
+    ctx.arcTo(x,y,x+r,y,r);
+    ctx.lineTo(x+w-r,y);
+    ctx.arcTo(x+w,y,x+w,y+r,r);
+    ctx.lineTo(x+w, hCss-20);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#9AA69F';
+    ctx.font = '11px -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(c.label, x+w/2, hCss-6);
+  });
+  // budget line
+  const lineY = hCss-20-(budgetTotal/maxVal)*(hCss-24);
+  ctx.strokeStyle = '#16241F';
+  ctx.setLineDash([4,3]);
+  ctx.beginPath(); ctx.moveTo(0,lineY); ctx.lineTo(wCss,lineY); ctx.stroke();
+  ctx.setLineDash([]);
+}
+
+/* ================= HISTORY ================= */
+function renderHistory(){
+  const list = document.getElementById('history-list');
+  if (transactions.length===0){
+    list.innerHTML = `<div class="empty-state"><h3>No transactions yet</h3><p>Tap the + button on Today to log your first one.</p></div>`;
+    return;
+  }
+  const sorted = [...transactions].sort((a,b)=>b.ts-a.ts);
+  list.innerHTML='';
+  sorted.forEach(t=>{
+    const row = document.createElement('div'); row.className='hist-row';
+    const catName = t.bucket==='expenses' ? (SUB_CATS.find(s=>s.key===t.sub)||{}).name : (t.bucket[0].toUpperCase()+t.bucket.slice(1));
+    row.innerHTML = `
+      <div class="hist-left">
+        <div class="note">${t.note || catName}</div>
+        <div class="meta">${catName} · ${new Date(t.ts).toLocaleDateString('en-GB',{day:'numeric',month:'short'})}</div>
+      </div>
+      <div class="hist-amt">${fmt(t.amount)}</div>`;
+    list.appendChild(row);
+  });
+}
+
+/* ================= QUICK ENTRY ================= */
+let pickedCat = null; // {bucket, sub}
+function guessCategory(text){
+  const lower = text.toLowerCase();
+  for (const s of SUB_CATS){
+    for (const kw of s.kw){ if (lower.includes(kw)) return {bucket:'expenses', sub:s.key}; }
+  }
+  if (lower.includes('saving')) return {bucket:'savings', sub:null};
+  if (lower.includes('invest')) return {bucket:'investments', sub:null};
+  return {bucket:'expenses', sub:'misc'};
+}
+function parseAmount(text){
+  const m = text.match(/[\d,]+(\.\d+)?/);
+  if (!m) return 0;
+  return parseFloat(m[0].replace(/,/g,''))||0;
+}
+function renderCatPicker(){
+  const wrap = document.getElementById('cat-picker');
+  wrap.innerHTML='';
+  const options = [
+    {bucket:'expenses', sub:'rent', label:'Rent'},
+    {bucket:'expenses', sub:'groceries', label:'Groceries'},
+    {bucket:'expenses', sub:'dining', label:'Dining Out'},
+    {bucket:'expenses', sub:'utilities', label:'Utilities'},
+    {bucket:'expenses', sub:'transport', label:'Transport'},
+    {bucket:'expenses', sub:'subscriptions', label:'Subscriptions'},
+    {bucket:'expenses', sub:'healthcare', label:'Healthcare'},
+    {bucket:'expenses', sub:'misc', label:'Misc'},
+    {bucket:'savings', sub:null, label:'Savings'},
+    {bucket:'investments', sub:null, label:'Investments'},
+  ];
+  options.forEach(o=>{
+    const chip = document.createElement('button');
+    chip.className='cat-chip' + (pickedCat && pickedCat.bucket===o.bucket && pickedCat.sub===o.sub ? ' picked':'');
+    chip.textContent = o.label;
+    chip.addEventListener('click', ()=>{ pickedCat = {bucket:o.bucket, sub:o.sub}; renderCatPicker(); });
+    wrap.appendChild(chip);
+  });
+}
+const entryInput = document.getElementById('entry-input');
+entryInput.addEventListener('input', ()=>{
+  const text = entryInput.value.trim();
+  const preview = document.getElementById('entry-preview');
+  if (!text){ preview.classList.remove('show'); return; }
+  const amt = parseAmount(text);
+  pickedCat = guessCategory(text);
+  document.getElementById('preview-amt').textContent = fmt(amt);
+  renderCatPicker();
+  preview.classList.add('show');
+});
+function openSheet(prefill){
+  document.getElementById('sheet-backdrop').classList.add('show');
+  document.getElementById('entry-sheet').classList.add('show');
+  entryInput.value = prefill || '';
+  entryInput.dispatchEvent(new Event('input'));
+  setTimeout(()=>entryInput.focus(), 300);
+}
+function closeSheet(){
+  document.getElementById('sheet-backdrop').classList.remove('show');
+  document.getElementById('entry-sheet').classList.remove('show');
+  entryInput.blur();
+}
+document.getElementById('fab-add').addEventListener('click', ()=>openSheet());
+document.getElementById('sheet-backdrop').addEventListener('click', closeSheet);
+document.getElementById('entry-cancel').addEventListener('click', closeSheet);
+document.getElementById('entry-save').addEventListener('click', ()=>{
+  const text = entryInput.value.trim();
+  const amt = parseAmount(text);
+  if (!amt || amt<=0){ toast('Enter an amount'); return; }
+  if (!pickedCat){ pickedCat = guessCategory(text); }
+  const note = text.replace(/[\d,]+(\.\d+)?/,'').trim();
+  const t = {id:uid(), amount:amt, bucket:pickedCat.bucket, sub:pickedCat.sub, note, ts:Date.now()};
+  transactions.push(t);
+  saveTx(transactions);
+  closeSheet();
+  renderDashboard();
+  renderHistory();
+  checkThreshold(t);
+});
+function checkThreshold(t){
+  const budget = computeBudget();
+  const spent = spentInCurrentCycle();
+  let alloc, used, name;
+  if (t.bucket==='expenses'){
+    alloc = budget.subAmts[t.sub]; used = spent.sub[t.sub];
+    name = (SUB_CATS.find(s=>s.key===t.sub)||{}).name;
+  } else {
+    alloc = t.bucket==='savings'?budget.savingsAmt:budget.investAmt;
+    used = spent[t.bucket];
+    name = t.bucket[0].toUpperCase()+t.bucket.slice(1);
+  }
+  if (!alloc) return;
+  const pct = used/alloc*100;
+  if (pct>=100) toast(`${name} is over budget for this cycle`, 'over');
+  else if (pct>=80) toast(`${name} is at ${Math.round(pct)}% of its budget`, 'warn');
+}
+
+/* ================= SETTINGS ================= */
+function renderSettings(){
+  document.getElementById('set-salary-val').textContent = fmt(config.salary);
+  document.getElementById('set-loan-val').textContent = fmt(config.loan);
+  document.getElementById('set-family-val').textContent = fmt(config.family);
+  document.getElementById('set-cycleday-val').textContent = 'Day ' + config.cycleStartDay;
+
+  const allocGroup = document.getElementById('set-alloc-group');
+  allocGroup.innerHTML = '<div class="settings-row"><span class="label" style="color:var(--ink-faint); font-size:12px; text-transform:uppercase;">Allocation %</span></div>';
+  [['savings','Savings'],['investments','Investments'],['expenses','Expenses']].forEach(([key,name])=>{
+    const row = document.createElement('div'); row.className='settings-row';
+    row.innerHTML = `<span class="label">${name}</span><input class="pct-input" data-key="${key}" type="number" value="${config.alloc[key]}" style="text-align:right; width:60px;">`;
+    allocGroup.appendChild(row);
+  });
+  allocGroup.querySelectorAll('.pct-input').forEach(inp=>{
+    inp.addEventListener('change', ()=>{
+      config.alloc[inp.dataset.key] = parseFloat(inp.value)||0;
+      saveConfig(config);
+      renderDashboard();
+    });
+  });
+
+  const subGroup = document.getElementById('set-sub-group');
+  subGroup.innerHTML = '<div class="settings-row"><span class="label" style="color:var(--ink-faint); font-size:12px; text-transform:uppercase;">Expenses split %</span></div>';
+  SUB_CATS.forEach(s=>{
+    const row = document.createElement('div'); row.className='settings-row';
+    row.innerHTML = `<span class="label">${s.name}</span><input class="pct-input" data-key="${s.key}" type="number" value="${config.sub[s.key]}" style="text-align:right; width:60px;">`;
+    subGroup.appendChild(row);
+  });
+  subGroup.querySelectorAll('.pct-input').forEach(inp=>{
+    inp.addEventListener('change', ()=>{
+      config.sub[inp.dataset.key] = parseFloat(inp.value)||0;
+      saveConfig(config);
+      renderDashboard();
+    });
+  });
+}
+function editNumberField(key, label, cb){
+  const val = prompt(label, config[key]);
+  if (val===null) return;
+  const num = parseFloat(val);
+  if (isNaN(num)) return;
+  config[key] = num;
+  saveConfig(config);
+  renderSettings(); renderDashboard();
+  if (cb) cb();
+}
+document.getElementById('set-salary').addEventListener('click', ()=>editNumberField('salary','New salary (PKR)'));
+document.getElementById('set-loan').addEventListener('click', ()=>editNumberField('loan','New loan payment (PKR)'));
+document.getElementById('set-family').addEventListener('click', ()=>editNumberField('family','New family support (PKR)'));
+document.getElementById('set-cycleday').addEventListener('click', ()=>{
+  const val = prompt('Cycle reset day (1-28)', config.cycleStartDay);
+  if (val===null) return;
+  const num = parseInt(val);
+  if (isNaN(num)||num<1||num>28) return;
+  config.cycleStartDay = num; saveConfig(config); renderSettings(); renderDashboard();
+});
+document.getElementById('set-pin').addEventListener('click', ()=>{
+  pinMode = 'change-new';
+  pinBuffer=''; pinChangeFirst='';
+  document.getElementById('pin-eyebrow').textContent = 'CHANGE PIN';
+  document.getElementById('pin-title').textContent = 'Enter new PIN';
+  document.getElementById('pin-cancel').style.display='block';
+  renderDots(document.getElementById('pin-dots'),0,4);
+  show('screen-pin');
+});
+document.getElementById('pin-cancel').addEventListener('click', ()=>{
+  pinMode='unlock'; pinBuffer=''; pinChangeFirst='';
+  document.getElementById('pin-eyebrow').textContent='ENTER PIN';
+  document.getElementById('pin-cancel').style.display='none';
+  show('screen-settings');
+});
+document.getElementById('set-reset').addEventListener('click', ()=>{
+  if (confirm('This will erase all data on this device. Are you sure?')){
+    localStorage.clear();
+    location.reload();
+  }
+});
+
+/* Shortcut info as a simple alert-based guide (kept lightweight) */
+document.getElementById('set-shortcut').addEventListener('click', ()=>{
+  alert(
+"iOS Shortcut setup:\n\n1. Open the Shortcuts app → New Shortcut\n2. Add action 'Receive Share Sheet Input' (Text)\n3. Add action 'URL Encode'\n4. Add action 'Open URL' → \n   thisapp-url#add?text=[Encoded Text]\n5. Rename it 'Add Expense' and enable 'Use with Share Sheet'\n\nNow you can share any WhatsApp message text to this Shortcut and it'll open Ledger with the entry pre-filled."
+  );
+});
+
+/* ================= NAV ================= */
+document.querySelectorAll('.tab').forEach(tab=>{
+  tab.addEventListener('click', ()=>{
+    document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+    tab.classList.add('active');
+    const target = tab.dataset.tab;
+    show('screen-'+target);
+    document.getElementById('fab-add').style.display = target==='dashboard' ? 'flex':'none';
+    if (target==='history') renderHistory();
+    if (target==='settings') renderSettings();
+  });
+});
+
+/* ================= APP ENTRY ================= */
+function enterApp(){
+  document.getElementById('tabbar').style.display='flex';
+  document.getElementById('fab-add').style.display='flex';
+  show('screen-dashboard');
+  renderDashboard();
+  // handle iOS Shortcut prefill via hash
+  if (location.hash.startsWith('#add')){
+    const params = new URLSearchParams(location.hash.split('?')[1]||'');
+    const text = params.get('text');
+    if (text) setTimeout(()=>openSheet(decodeURIComponent(text)), 400);
+    history.replaceState(null,'',location.pathname);
+  }
+}
+
+function boot(){
+  config = loadConfig();
+  if (!config){
+    show('screen-onboarding');
+    obGoStep(0);
+    return;
+  }
+  if (!localStorage.getItem(LS.pin)){
+    show('screen-onboarding');
+    obGoStep(0);
+    return;
+  }
+  document.getElementById('pin-title').textContent = 'Welcome back';
+  show('screen-pin');
+}
+boot();
+
+window.addEventListener('resize', ()=>{ if (document.getElementById('screen-dashboard').classList.contains('active')) renderTrend(); });
+
+if ('serviceWorker' in navigator){
+  window.addEventListener('load', ()=>{
+    navigator.serviceWorker.register('sw.js').catch(()=>{});
+  });
+}
+
+})();
+</script>
+</body>
+</html>
