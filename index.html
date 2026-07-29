@@ -675,21 +675,18 @@ function updateProgressBar(){
 const draftAlloc = {savings:20, investments:15, expenses:65};
 const draftSub = {rent:30, groceries:15, dining:10, utilities:10, transport:10, subscriptions:5, healthcare:10, misc:10};
 
-function renderAllocRows(){
-  const wrap = document.getElementById('alloc-rows');
-  wrap.innerHTML='';
-  const remainder = Math.max(0,(parseFloat(document.getElementById('in-salary').value)||0) - (parseFloat(document.getElementById('in-loan').value)||0) - (parseFloat(document.getElementById('in-family').value)||0));
-  [['savings','Savings'],['investments','Investments'],['expenses','Expenses']].forEach(([key,name])=>{
-    const row = document.createElement('div'); row.className='pct-row';
-    row.innerHTML = `<div><div class="name">${name}</div><div class="amt">${fmt(remainder*draftAlloc[key]/100)}</div></div>
-      <div style="display:flex;align-items:center;"><input class="pct-input" data-key="${key}" type="number" value="${draftAlloc[key]}">%</div>`;
-    wrap.appendChild(row);
-  });
-  wrap.querySelectorAll('.pct-input').forEach(inp=>{
-    inp.addEventListener('input', ()=>{
-      draftAlloc[inp.dataset.key] = parseFloat(inp.value)||0;
-      renderAllocRows();
-    });
+function onboardRemainder(){
+  return Math.max(0,(parseFloat(document.getElementById('in-salary').value)||0) - (parseFloat(document.getElementById('in-loan').value)||0) - (parseFloat(document.getElementById('in-family').value)||0));
+}
+
+// Only updates the displayed amounts/total — never touches the <input>
+// elements, so it's safe to call on every keystroke without stealing
+// focus (and closing the on-screen keyboard) from the field being edited.
+function updateAllocTotals(){
+  const remainder = onboardRemainder();
+  document.querySelectorAll('#alloc-rows .pct-row').forEach(row=>{
+    const key = row.querySelector('.pct-input').dataset.key;
+    row.querySelector('.amt').textContent = fmt(remainder*draftAlloc[key]/100);
   });
   const total = draftAlloc.savings+draftAlloc.investments+draftAlloc.expenses;
   const totalEl = document.getElementById('alloc-total');
@@ -697,27 +694,52 @@ function renderAllocRows(){
   totalEl.className = 'pct-total' + (total!==100 ? ' bad' : '');
 }
 
+function renderAllocRows(){
+  const wrap = document.getElementById('alloc-rows');
+  wrap.innerHTML='';
+  [['savings','Savings'],['investments','Investments'],['expenses','Expenses']].forEach(([key,name])=>{
+    const row = document.createElement('div'); row.className='pct-row';
+    row.innerHTML = `<div><div class="name">${name}</div><div class="amt"></div></div>
+      <div style="display:flex;align-items:center;"><input class="pct-input" data-key="${key}" type="number" value="${draftAlloc[key]}">%</div>`;
+    wrap.appendChild(row);
+  });
+  wrap.querySelectorAll('.pct-input').forEach(inp=>{
+    inp.addEventListener('input', ()=>{
+      draftAlloc[inp.dataset.key] = parseFloat(inp.value)||0;
+      updateAllocTotals();
+    });
+  });
+  updateAllocTotals();
+}
+
+function updateSubTotals(){
+  const expensesAmt = onboardRemainder() * draftAlloc.expenses/100;
+  document.querySelectorAll('#sub-rows .pct-row').forEach(row=>{
+    const key = row.querySelector('.pct-input').dataset.key;
+    row.querySelector('.amt').textContent = fmt(expensesAmt*draftSub[key]/100);
+  });
+  const total = SUB_CATS.reduce((a,s)=>a+draftSub[s.key],0);
+  const totalEl = document.getElementById('sub-total');
+  totalEl.textContent = 'Total: ' + total + '%' + (total!==100 ? '  (should be 100%)' : '');
+  totalEl.className = 'pct-total' + (total!==100 ? ' bad' : '');
+}
+
 function renderSubRows(){
   const wrap = document.getElementById('sub-rows');
   wrap.innerHTML='';
-  const remainder = Math.max(0,(parseFloat(document.getElementById('in-salary').value)||0) - (parseFloat(document.getElementById('in-loan').value)||0) - (parseFloat(document.getElementById('in-family').value)||0));
-  const expensesAmt = remainder * draftAlloc.expenses/100;
   SUB_CATS.forEach(s=>{
     const row = document.createElement('div'); row.className='pct-row';
-    row.innerHTML = `<div><div class="name">${s.name}</div><div class="amt">${fmt(expensesAmt*draftSub[s.key]/100)}</div></div>
+    row.innerHTML = `<div><div class="name">${s.name}</div><div class="amt"></div></div>
       <div style="display:flex;align-items:center;"><input class="pct-input" data-key="${s.key}" type="number" value="${draftSub[s.key]}">%</div>`;
     wrap.appendChild(row);
   });
   wrap.querySelectorAll('.pct-input').forEach(inp=>{
     inp.addEventListener('input', ()=>{
       draftSub[inp.dataset.key] = parseFloat(inp.value)||0;
-      renderSubRows();
+      updateSubTotals();
     });
   });
-  const total = SUB_CATS.reduce((a,s)=>a+draftSub[s.key],0);
-  const totalEl = document.getElementById('sub-total');
-  totalEl.textContent = 'Total: ' + total + '%' + (total!==100 ? '  (should be 100%)' : '');
-  totalEl.className = 'pct-total' + (total!==100 ? ' bad' : '');
+  updateSubTotals();
 }
 
 function obGoStep(n){
