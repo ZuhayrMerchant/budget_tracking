@@ -120,6 +120,7 @@
   .salary-figure{font-size:26px; display:flex; align-items:center; gap:8px;}
   .salary-figure .dots{letter-spacing:2px;}
   .eye-btn{width:30px; height:30px; border-radius:50%; display:flex; align-items:center; justify-content:center; color:var(--ink-soft); background:var(--accent-soft);}
+  .salary-ref{font-size:11px; color:var(--ink-faint); margin-top:2px;}
   .cycle-label{font-size:12.5px; color:var(--ink-soft); margin-top:6px;}
 
   /* ---------- Cards ---------- */
@@ -221,6 +222,8 @@
   .settings-row .label{font-size:15px; font-weight:600;}
   .settings-row .value{font-size:14px; color:var(--ink-soft);}
   .settings-row.tap:active{background:var(--bg);}
+  .cat-del-btn{width:22px; height:22px; border-radius:50%; display:flex; align-items:center; justify-content:center; color:var(--ink-faint); font-size:16px; line-height:1;}
+  .cat-del-btn:active{background:var(--danger-soft); color:var(--danger);}
   .top-bar{display:flex; align-items:center; justify-content:space-between; padding:6px 20px 16px;}
   .top-bar h2{font-size:22px;}
   .icon-btn{width:34px; height:34px; display:flex; align-items:center; justify-content:center; color:var(--ink-soft);}
@@ -315,13 +318,14 @@
           <circle id="cycle-ring" cx="95" cy="95" r="84" fill="none" stroke="#2F6F5E" stroke-width="10" stroke-linecap="round" stroke-dasharray="527.8" stroke-dashoffset="527.8"/>
         </svg>
         <div class="ring-center">
-          <div class="eyebrow">Salary</div>
+          <div class="eyebrow">Remaining balance</div>
           <div class="salary-figure">
             <span class="num" id="salary-value">Rs •••••</span>
-            <button class="eye-btn" id="salary-toggle" aria-label="Show salary">
+            <button class="eye-btn" id="salary-toggle" aria-label="Show remaining balance">
               <svg id="eye-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg>
             </button>
           </div>
+          <div class="salary-ref" id="salary-ref">of Rs 0 salary</div>
           <div class="cycle-label" id="cycle-label">Day 1 of 30</div>
         </div>
       </div>
@@ -432,7 +436,9 @@
 "use strict";
 
 /* ================= CONSTANTS ================= */
-const SUB_CATS = [
+// Starting point for a new user's onboarding, and the fallback for anyone
+// who set up their categories before per-user category editing existed.
+const DEFAULT_SUB_CATS = [
   {key:'rent', name:'Rent / Housing', kw:['rent','house','housing','flat','apartment']},
   {key:'groceries', name:'Groceries', kw:['grocery','groceries','vegetable','vegetables','mart','store']},
   {key:'dining', name:'Dining Out', kw:['lunch','dinner','breakfast','restaurant','food','eat','cafe','coffee','tea','burger','pizza','kfc','mcdonald']},
@@ -442,6 +448,9 @@ const SUB_CATS = [
   {key:'healthcare', name:'Healthcare', kw:['doctor','medicine','pharmacy','hospital','clinic','health']},
   {key:'misc', name:'Misc', kw:[]},
 ];
+function cloneDefaultSubCats(){ return DEFAULT_SUB_CATS.map(s=>({...s, kw:[...s.kw]})); }
+// The user's editable expense categories (add/rename/delete in Settings).
+function categories(){ return (config && config.subCats) || DEFAULT_SUB_CATS; }
 const BUCKET_COLORS = {savings:'#2F6F5E', investments:'#6B8F7F', expenses:'#C98A2C'};
 const DONUT_COLORS = ['#2F6F5E','#6B8F7F','#C98A2C','#B54B3F','#9AA69F'];
 const BUCKET_LABELS = {savings:'Savings', investments:'Investments', loan:'Loan payment', family:'Family support'};
@@ -454,7 +463,16 @@ const LS = {
   salaryVisible: 'ledger.salaryVisible',
 };
 
-function loadConfig(){ try{ return JSON.parse(localStorage.getItem(LS.config)); }catch(e){ return null; } }
+function loadConfig(){
+  let c;
+  try{ c = JSON.parse(localStorage.getItem(LS.config)); }catch(e){ return null; }
+  // Migrate configs saved before per-user category editing existed.
+  if (c && !c.subCats){
+    c.subCats = cloneDefaultSubCats();
+    localStorage.setItem(LS.config, JSON.stringify(c));
+  }
+  return c;
+}
 function saveConfig(c){ localStorage.setItem(LS.config, JSON.stringify(c)); }
 function loadTx(){ try{ return JSON.parse(localStorage.getItem(LS.tx)) || []; }catch(e){ return []; } }
 function saveTx(t){ localStorage.setItem(LS.tx, JSON.stringify(t)); }
@@ -506,13 +524,13 @@ function computeBudget(){
   const investAmt = remainder * (config.alloc.investments/100);
   const expensesAmt = remainder * (config.alloc.expenses/100);
   const subAmts = {};
-  SUB_CATS.forEach(s=>{ subAmts[s.key] = expensesAmt * ((config.sub[s.key]||0)/100); });
+  categories().forEach(s=>{ subAmts[s.key] = expensesAmt * ((config.sub[s.key]||0)/100); });
   return {remainder, savingsAmt, investAmt, expensesAmt, subAmts};
 }
 function spentInCurrentCycle(){
   const {start, end} = cycleBounds();
   const out = {savings:0, investments:0, expenses:0, loan:0, family:0, sub:{}};
-  SUB_CATS.forEach(s=> out.sub[s.key]=0);
+  categories().forEach(s=> out.sub[s.key]=0);
   transactions.forEach(t=>{
     const d = new Date(t.ts);
     if (d>=start && d<end){
@@ -718,7 +736,7 @@ function updateSubTotals(){
     const key = row.querySelector('.pct-input').dataset.key;
     row.querySelector('.amt').textContent = fmt(expensesAmt*draftSub[key]/100);
   });
-  const total = SUB_CATS.reduce((a,s)=>a+draftSub[s.key],0);
+  const total = DEFAULT_SUB_CATS.reduce((a,s)=>a+draftSub[s.key],0);
   const totalEl = document.getElementById('sub-total');
   totalEl.textContent = 'Total: ' + total + '%' + (total!==100 ? '  (should be 100%)' : '');
   totalEl.className = 'pct-total' + (total!==100 ? ' bad' : '');
@@ -727,7 +745,7 @@ function updateSubTotals(){
 function renderSubRows(){
   const wrap = document.getElementById('sub-rows');
   wrap.innerHTML='';
-  SUB_CATS.forEach(s=>{
+  DEFAULT_SUB_CATS.forEach(s=>{
     const row = document.createElement('div'); row.className='pct-row';
     row.innerHTML = `<div><div class="name">${s.name}</div><div class="amt"></div></div>
       <div style="display:flex;align-items:center;"><input class="pct-input" data-key="${s.key}" type="number" value="${draftSub[s.key]}">%</div>`;
@@ -766,7 +784,7 @@ document.getElementById('ob-next').addEventListener('click', ()=>{
     if (total!==100){ toast('Allocation must total 100%'); return; }
   }
   if (obStep===4){
-    const total = SUB_CATS.reduce((a,s)=>a+draftSub[s.key],0);
+    const total = DEFAULT_SUB_CATS.reduce((a,s)=>a+draftSub[s.key],0);
     if (total!==100){ toast('Expenses split must total 100%'); return; }
     finishOnboarding();
     return;
@@ -781,6 +799,7 @@ function finishOnboarding(){
     cycleStartDay: parseInt(document.getElementById('in-cycleday').value)||28,
     alloc: {...draftAlloc},
     sub: {...draftSub},
+    subCats: cloneDefaultSubCats(),
   };
   saveConfig(config);
   enterApp();
@@ -788,21 +807,29 @@ function finishOnboarding(){
 
 /* ================= DASHBOARD RENDER ================= */
 let salaryVisible = localStorage.getItem(LS.salaryVisible)==='1';
-function renderSalary(){
+function totalSpentAllBuckets(spent){
+  return (spent.savings||0)+(spent.investments||0)+(spent.expenses||0)+(spent.loan||0)+(spent.family||0);
+}
+// Shows what's left of this cycle's salary after every logged transaction,
+// across every bucket, is deducted — not just the static salary figure.
+function renderBalance(spent){
+  spent = spent || spentInCurrentCycle();
+  const remaining = (config.salary||0) - totalSpentAllBuckets(spent);
   const el = document.getElementById('salary-value');
   const eye = document.getElementById('eye-icon');
   if (salaryVisible){
-    el.textContent = fmt(config.salary);
+    el.textContent = fmt(remaining);
     eye.innerHTML = '<path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/>';
   } else {
     el.innerHTML = 'Rs <span class="dots">•••••</span>';
     eye.innerHTML = '<path d="M17.94 17.94A10.94 10.94 0 0112 19c-7 0-11-7-11-7a20.6 20.6 0 015.06-5.94M9.9 4.24A10.6 10.6 0 0112 4c7 0 11 7 11 7a20.7 20.7 0 01-2.16 3.19M14.12 14.12a3 3 0 11-4.24-4.24"/><path d="M1 1l22 22"/>';
   }
+  document.getElementById('salary-ref').textContent = 'of ' + fmt(config.salary) + ' salary';
 }
 document.getElementById('salary-toggle').addEventListener('click', ()=>{
   salaryVisible = !salaryVisible;
   localStorage.setItem(LS.salaryVisible, salaryVisible?'1':'0');
-  renderSalary();
+  renderBalance();
 });
 
 function animateBar(el, pct){
@@ -828,7 +855,7 @@ function renderDashboard(){
     ring.setAttribute('stroke-dashoffset', (circumference*(1-elapsed/totalDays)).toFixed(1));
   });
   document.getElementById('cycle-label').textContent = `Day ${dayNum} of ${Math.round(totalDays)} · resets ${end.toLocaleDateString('en-GB',{day:'numeric',month:'short'})}`;
-  renderSalary();
+  renderBalance(spent);
 
   // bucket cards
   const bucketWrap = document.getElementById('bucket-cards');
@@ -851,7 +878,7 @@ function renderDashboard(){
   // sub rows
   const subCard = document.getElementById('sub-card');
   subCard.innerHTML='';
-  SUB_CATS.forEach(s=>{
+  categories().forEach(s=>{
     const alloc = budget.subAmts[s.key];
     const used = spent.sub[s.key]||0;
     const pct = alloc>0 ? (used/alloc*100) : 0;
@@ -1003,7 +1030,7 @@ function renderHistory(){
   list.innerHTML='';
   sorted.forEach(t=>{
     const row = document.createElement('div'); row.className='hist-row';
-    const catName = t.bucket==='expenses' ? (SUB_CATS.find(s=>s.key===t.sub)||{}).name : (BUCKET_LABELS[t.bucket]||t.bucket);
+    const catName = t.bucket==='expenses' ? ((categories().find(s=>s.key===t.sub)||{}).name || 'Deleted category') : (BUCKET_LABELS[t.bucket]||t.bucket);
     row.innerHTML = `
       <div class="hist-left">
         <div class="note">${t.note || catName}</div>
@@ -1022,14 +1049,16 @@ function renderHistory(){
 let pickedCat = null; // {bucket, sub}
 function guessCategory(text){
   const lower = text.toLowerCase();
-  for (const s of SUB_CATS){
+  const cats = categories();
+  for (const s of cats){
     for (const kw of s.kw){ if (lower.includes(kw)) return {bucket:'expenses', sub:s.key}; }
   }
   if (lower.includes('saving')) return {bucket:'savings', sub:null};
   if (lower.includes('invest')) return {bucket:'investments', sub:null};
   if (lower.includes('loan') || lower.includes('debt') || lower.includes('emi')) return {bucket:'loan', sub:null};
   if (lower.includes('family') || lower.includes('parents')) return {bucket:'family', sub:null};
-  return {bucket:'expenses', sub:'misc'};
+  const fallback = cats.find(s=>s.key==='misc') || cats[0];
+  return {bucket:'expenses', sub: fallback ? fallback.key : null};
 }
 function parseAmount(text){
   const m = text.match(/[\d,]+(\.\d+)?/);
@@ -1040,14 +1069,7 @@ function renderCatPicker(){
   const wrap = document.getElementById('cat-picker');
   wrap.innerHTML='';
   const options = [
-    {bucket:'expenses', sub:'rent', label:'Rent'},
-    {bucket:'expenses', sub:'groceries', label:'Groceries'},
-    {bucket:'expenses', sub:'dining', label:'Dining Out'},
-    {bucket:'expenses', sub:'utilities', label:'Utilities'},
-    {bucket:'expenses', sub:'transport', label:'Transport'},
-    {bucket:'expenses', sub:'subscriptions', label:'Subscriptions'},
-    {bucket:'expenses', sub:'healthcare', label:'Healthcare'},
-    {bucket:'expenses', sub:'misc', label:'Misc'},
+    ...categories().map(s=>({bucket:'expenses', sub:s.key, label:s.name})),
     {bucket:'savings', sub:null, label:'Savings'},
     {bucket:'investments', sub:null, label:'Investments'},
     {bucket:'loan', sub:null, label:'Loan payment'},
@@ -1146,7 +1168,7 @@ function checkThreshold(t){
   let alloc, used, name;
   if (t.bucket==='expenses'){
     alloc = budget.subAmts[t.sub]; used = spent.sub[t.sub];
-    name = (SUB_CATS.find(s=>s.key===t.sub)||{}).name;
+    name = (categories().find(s=>s.key===t.sub)||{}).name;
   } else if (t.bucket==='loan'){
     alloc = config.loan; used = spent.loan; name = BUCKET_LABELS.loan;
   } else if (t.bucket==='family'){
@@ -1185,12 +1207,21 @@ function renderSettings(){
   });
 
   const subGroup = document.getElementById('set-sub-group');
-  subGroup.innerHTML = '<div class="settings-row"><span class="label" style="color:var(--ink-faint); font-size:12px; text-transform:uppercase;">Expenses split %</span></div>';
-  SUB_CATS.forEach(s=>{
+  subGroup.innerHTML = '<div class="settings-row"><span class="label" style="color:var(--ink-faint); font-size:12px; text-transform:uppercase;">Expenses categories</span></div>';
+  categories().forEach(s=>{
     const row = document.createElement('div'); row.className='settings-row';
-    row.innerHTML = `<span class="label">${s.name}</span><input class="pct-input" data-key="${s.key}" type="number" value="${config.sub[s.key]}" style="text-align:right; width:60px;">`;
+    row.innerHTML = `
+      <span class="label cat-rename" data-key="${s.key}" style="cursor:pointer;">${s.name}</span>
+      <div style="display:flex; align-items:center; gap:8px;">
+        <input class="pct-input" data-key="${s.key}" type="number" value="${config.sub[s.key]||0}" style="text-align:right; width:50px;">
+        <button class="cat-del-btn" data-key="${s.key}" aria-label="Delete ${s.name}">&times;</button>
+      </div>`;
     subGroup.appendChild(row);
   });
+  const addRow = document.createElement('div'); addRow.className='settings-row tap'; addRow.id='set-add-cat';
+  addRow.innerHTML = '<span class="label" style="color:var(--accent);">+ Add category</span>';
+  subGroup.appendChild(addRow);
+
   subGroup.querySelectorAll('.pct-input').forEach(inp=>{
     inp.addEventListener('change', ()=>{
       config.sub[inp.dataset.key] = parseFloat(inp.value)||0;
@@ -1198,13 +1229,60 @@ function renderSettings(){
       renderDashboard();
     });
   });
+  subGroup.querySelectorAll('.cat-rename').forEach(el=>{
+    el.addEventListener('click', ()=>{
+      const cat = config.subCats.find(c=>c.key===el.dataset.key);
+      if (!cat) return;
+      openValueEdit('Category name', cat.name, (val)=>{
+        cat.name = val;
+        saveConfig(config);
+        renderSettings();
+        renderDashboard();
+      }, {text:true});
+    });
+  });
+  subGroup.querySelectorAll('.cat-del-btn').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      const key = btn.dataset.key;
+      const cat = config.subCats.find(c=>c.key===key);
+      if (!cat) return;
+      if (!confirm(`Delete "${cat.name}"? Past transactions stay counted in Expenses but won't show under this category anymore.`)) return;
+      config.subCats = config.subCats.filter(c=>c.key!==key);
+      delete config.sub[key];
+      saveConfig(config);
+      renderSettings();
+      renderDashboard();
+    });
+  });
+  document.getElementById('set-add-cat').addEventListener('click', ()=>{
+    openValueEdit('New category name', '', (val)=>{
+      const key = slugifyCategoryKey(val);
+      config.subCats.push({key, name:val, kw:[]});
+      config.sub[key] = 0;
+      saveConfig(config);
+      renderSettings();
+      renderDashboard();
+    }, {text:true});
+  });
+}
+function slugifyCategoryKey(name){
+  let base = name.toLowerCase().trim().replace(/[^a-z0-9]+/g,'-').replace(/(^-+|-+$)/g,'');
+  if (!base) base = 'cat';
+  let key = base, n = 1;
+  while (config.subCats.some(c=>c.key===key)){ key = base + '-' + (++n); }
+  return key;
 }
 /* Custom in-app edit sheet — replaces window.prompt(), which is unreliable
    (loses keystrokes / dismisses unexpectedly) inside an iOS home-screen app. */
 let valueEditCallback = null;
-function openValueEdit(title, currentValue, onSave){
+let valueEditIsText = false;
+function openValueEdit(title, currentValue, onSave, opts){
+  opts = opts || {};
+  valueEditIsText = !!opts.text;
   document.getElementById('value-sheet-title').textContent = title;
   const inp = document.getElementById('value-input');
+  inp.type = valueEditIsText ? 'text' : 'number';
+  inp.inputMode = valueEditIsText ? 'text' : 'decimal';
   inp.value = currentValue;
   valueEditCallback = onSave;
   document.getElementById('entry-sheet').classList.remove('show');
@@ -1219,8 +1297,15 @@ function closeValueEdit(){
 }
 document.getElementById('value-cancel').addEventListener('click', closeValueEdit);
 document.getElementById('value-save').addEventListener('click', ()=>{
-  const val = parseFloat(document.getElementById('value-input').value);
-  if (isNaN(val)){ toast('Enter a valid number'); return; }
+  const raw = document.getElementById('value-input').value;
+  let val;
+  if (valueEditIsText){
+    val = raw.trim();
+    if (!val){ toast('Enter a name'); return; }
+  } else {
+    val = parseFloat(raw);
+    if (isNaN(val)){ toast('Enter a valid number'); return; }
+  }
   if (valueEditCallback) valueEditCallback(val);
   closeValueEdit();
 });
@@ -1336,6 +1421,16 @@ window.addEventListener('resize', ()=>{ if (document.getElementById('screen-dash
 if ('serviceWorker' in navigator){
   window.addEventListener('load', ()=>{
     navigator.serviceWorker.register('sw.js').catch(()=>{});
+  });
+  // The service worker calls skipWaiting()/clients.claim() on update, but
+  // an already-open tab (e.g. a home-screen PWA) keeps running the old JS
+  // until reloaded. Reload once, automatically, the moment the new worker
+  // takes control so a fix actually reaches an already-installed app.
+  let swRefreshed = false;
+  navigator.serviceWorker.addEventListener('controllerchange', ()=>{
+    if (swRefreshed) return;
+    swRefreshed = true;
+    location.reload();
   });
 }
 

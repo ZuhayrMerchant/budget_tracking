@@ -1,4 +1,4 @@
-const CACHE = 'ledger-v1';
+const CACHE = 'ledger-v2';
 const ASSETS = [
   './index.html',
   './manifest.json',
@@ -21,17 +21,19 @@ self.addEventListener('activate', (e) => {
   );
 });
 
+// Network-first: always serve the freshest app code when online (this app
+// changes often), falling back to the cache only when offline. The previous
+// cache-first strategy could leave an installed PWA running stale JS for
+// multiple launches after an update shipped.
 self.addEventListener('fetch', (e) => {
+  if (e.request.method !== 'GET') return;
   e.respondWith(
-    caches.match(e.request).then((cached) => {
-      const network = fetch(e.request).then((res) => {
-        if (res && res.status === 200 && e.request.method === 'GET') {
-          const copy = res.clone();
-          caches.open(CACHE).then((cache) => cache.put(e.request, copy));
-        }
-        return res;
-      }).catch(() => cached);
-      return cached || network;
-    })
+    fetch(e.request).then((res) => {
+      if (res && res.status === 200) {
+        const copy = res.clone();
+        caches.open(CACHE).then((cache) => cache.put(e.request, copy));
+      }
+      return res;
+    }).catch(() => caches.match(e.request))
   );
 });
